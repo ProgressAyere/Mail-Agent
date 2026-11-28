@@ -25,10 +25,11 @@ export async function POST(
     const data = await backendResponse.json();
     return NextResponse.json(data);
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Approval error:', error);
+    const message = error instanceof Error ? error.message : 'Approval failed';
     return NextResponse.json(
-      { error: error.message || 'Approval failed' },
+      { error: message },
       { status: 500 }
     );
   }

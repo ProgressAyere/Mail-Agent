@@ -51,10 +51,11 @@ export async function POST(request: NextRequest) {
       email: userInfo.email,
     });
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Auth callback error:', error);
+    const message = error instanceof Error ? error.message : 'Authentication failed';
     return NextResponse.json(
-      { error: error.message || 'Authentication failed' },
+      { error: message },
       { status: 500 }
     );
   }

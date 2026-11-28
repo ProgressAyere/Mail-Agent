@@ -10,7 +10,7 @@ interface Approval {
   run_id: string;
   action_type: string;
   draft_content: string;
-  context: any;
+  context: Record<string, unknown>;
   status: 'pending' | 'approved' | 'rejected';
   created_at: string;
   email_subject?: string;
@@ -60,13 +60,13 @@ export default function ApprovalsPage() {
       if (error) throw error;
 
       // Flatten the data structure
-      const formattedData = data?.map((item: any) => ({
+      const formattedData = data?.map((item) => ({
         ...item,
         email_subject: item.runs?.email_subject,
       })) || [];
 
       setApprovals(formattedData);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error loading approvals:', err);
     } finally {
       setLoading(false);
@@ -106,9 +106,10 @@ export default function ApprovalsPage() {
       const userId = localStorage.getItem('userId');
       if (userId) loadApprovals(userId);
 
-    } catch (err: any) {
+    } catch (err) {
       console.error('Approval error:', err);
-      alert(err.message || 'Failed to approve');
+      const message = err instanceof Error ? err.message : 'Failed to approve';
+      alert(message);
     } finally {
       setProcessing(null);
     }
@@ -134,9 +135,10 @@ export default function ApprovalsPage() {
       const userId = localStorage.getItem('userId');
       if (userId) loadApprovals(userId);
 
-    } catch (err: any) {
+    } catch (err) {
       console.error('Rejection error:', err);
-      alert(err.message || 'Failed to reject');
+      const message = err instanceof Error ? err.message : 'Failed to reject';
+      alert(message);
     } finally {
       setProcessing(null);
     }

@@ -22,10 +22,11 @@ export async function POST(request: NextRequest) {
     const data = await backendResponse.json();
     return NextResponse.json(data);
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Simulation error:', error);
+    const message = error instanceof Error ? error.message : 'Simulation failed';
     return NextResponse.json(
-      { error: error.message || 'Simulation failed' },
+      { error: message },
       { status: 500 }
     );
   }

@@ -36,6 +36,33 @@ export default function RunDetailPage() {
   const [steps, setSteps] = useState<ThoughtStep[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const loadRunData = useCallback(async () => {
+    try {
+      const { data: runData, error: runError } = await supabase
+        .from('runs')
+        .select('*')
+        .eq('id', params.id)
+        .single();
+
+      if (runError) throw runError;
+      setRun(runData);
+
+      const { data: stepsData, error: stepsError } = await supabase
+        .from('thought_steps')
+        .select('*')
+        .eq('run_id', params.id)
+        .order('step_number', { ascending: true });
+
+      if (stepsError) throw stepsError;
+      setSteps(stepsData || []);
+
+    } catch (err) {
+      console.error('Error loading run data:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [params.id]);
+
   useEffect(() => {
     const userId = localStorage.getItem('userId');
     if (!userId) {
@@ -60,33 +87,6 @@ export default function RunDetailPage() {
       stepsSubscription.unsubscribe();
     };
   }, [params.id, router, loadRunData]);
-
-  const loadRunData = useCallback(async () => {
-    try {
-      const { data: runData, error: runError } = await supabase
-        .from('runs')
-        .select('*')
-        .eq('id', params.id)
-        .single();
-
-      if (runError) throw runError;
-      setRun(runData);
-
-      const { data: stepsData, error: stepsError } = await supabase
-        .from('thought_steps')
-        .select('*')
-        .eq('run_id', params.id)
-        .order('step_number', { ascending: true });
-
-      if (stepsError) throw stepsError;
-      setSteps(stepsData || []);
-
-    } catch (err: unknown) {
-      console.error('Error loading run data:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [params.id]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
