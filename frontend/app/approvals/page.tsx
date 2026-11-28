@@ -27,25 +27,36 @@ export default function ApprovalsPage() {
   const [processing, setProcessing] = useState<string | null>(null);
 
   useEffect(() => {
-    const userId = localStorage.getItem('userId');
-    if (!userId) {
-      router.push('/');
-      return;
-    }
+    const initApprovals = async () => {
+      // Get Supabase session
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      
+      if (sessionError || !session) {
+        router.push('/');
+        return;
+      }
 
-    loadApprovals(userId);
+      const userId = session.user.id;
+      
+      // Update localStorage
+      localStorage.setItem('userId', userId);
 
-    // Set up real-time subscription
-    const subscription = supabase
-      .channel('approvals_changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'approvals' }, () => {
-        loadApprovals(userId);
-      })
-      .subscribe();
+      loadApprovals(userId);
 
-    return () => {
-      subscription.unsubscribe();
+      // Set up real-time subscription
+      const subscription = supabase
+        .channel('approvals_changes')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'approvals' }, () => {
+          loadApprovals(userId);
+        })
+        .subscribe();
+
+      return () => {
+        subscription.unsubscribe();
+      };
     };
+
+    initApprovals();
   }, [router]);
 
   const loadApprovals = async (userId: string) => {

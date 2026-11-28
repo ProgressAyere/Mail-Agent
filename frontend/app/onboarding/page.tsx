@@ -22,10 +22,14 @@ export default function OnboardingPage() {
     setLoading(true);
 
     try {
-      const userId = localStorage.getItem('userId');
-      if (!userId) {
-        throw new Error('User not authenticated');
+      // Get the current Supabase session
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      
+      if (sessionError || !session) {
+        throw new Error('Not authenticated. Please sign in again.');
       }
+
+      const userId = session.user.id;
 
       // Save preferences to Supabase
       const { error } = await supabase
@@ -42,6 +46,10 @@ export default function OnboardingPage() {
         });
 
       if (error) throw error;
+
+      // Update localStorage with Supabase user ID
+      localStorage.setItem('userId', userId);
+      localStorage.setItem('userEmail', session.user.email || '');
 
       // Redirect to dashboard
       router.push('/dashboard');
@@ -109,78 +117,78 @@ export default function OnboardingPage() {
                 required
               >
                 <optgroup label="US & Canada">
-                  <option value="America/New_York">Eastern Time (ET)</option>
-                  <option value="America/Chicago">Central Time (CT)</option>
-                  <option value="America/Denver">Mountain Time (MT)</option>
-                  <option value="America/Los_Angeles">Pacific Time (PT)</option>
-                  <option value="America/Anchorage">Alaska Time (AKT)</option>
-                  <option value="Pacific/Honolulu">Hawaii Time (HST)</option>
+                  <option value="America/New_York">Eastern Time - New York (UTC-5/-4)</option>
+                  <option value="America/Chicago">Central Time - Chicago (UTC-6/-5)</option>
+                  <option value="America/Denver">Mountain Time - Denver (UTC-7/-6)</option>
+                  <option value="America/Los_Angeles">Pacific Time - Los Angeles (UTC-8/-7)</option>
+                  <option value="America/Anchorage">Alaska Time - Anchorage (UTC-9/-8)</option>
+                  <option value="Pacific/Honolulu">Hawaii Time - Honolulu (UTC-10)</option>
                 </optgroup>
                 <optgroup label="Europe">
-                  <option value="Europe/London">London (GMT/BST)</option>
-                  <option value="Europe/Paris">Paris (CET/CEST)</option>
-                  <option value="Europe/Berlin">Berlin (CET/CEST)</option>
-                  <option value="Europe/Rome">Rome (CET/CEST)</option>
-                  <option value="Europe/Madrid">Madrid (CET/CEST)</option>
-                  <option value="Europe/Amsterdam">Amsterdam (CET/CEST)</option>
-                  <option value="Europe/Brussels">Brussels (CET/CEST)</option>
-                  <option value="Europe/Vienna">Vienna (CET/CEST)</option>
-                  <option value="Europe/Stockholm">Stockholm (CET/CEST)</option>
-                  <option value="Europe/Oslo">Oslo (CET/CEST)</option>
-                  <option value="Europe/Copenhagen">Copenhagen (CET/CEST)</option>
-                  <option value="Europe/Helsinki">Helsinki (EET/EEST)</option>
-                  <option value="Europe/Athens">Athens (EET/EEST)</option>
-                  <option value="Europe/Istanbul">Istanbul (TRT)</option>
-                  <option value="Europe/Moscow">Moscow (MSK)</option>
-                  <option value="Europe/Zurich">Zurich (CET/CEST)</option>
-                  <option value="Europe/Dublin">Dublin (GMT/IST)</option>
-                  <option value="Europe/Lisbon">Lisbon (WET/WEST)</option>
+                  <option value="Europe/London">London (UTC+0/+1)</option>
+                  <option value="Europe/Paris">Paris (UTC+1/+2)</option>
+                  <option value="Europe/Berlin">Berlin (UTC+1/+2)</option>
+                  <option value="Europe/Rome">Rome (UTC+1/+2)</option>
+                  <option value="Europe/Madrid">Madrid (UTC+1/+2)</option>
+                  <option value="Europe/Amsterdam">Amsterdam (UTC+1/+2)</option>
+                  <option value="Europe/Brussels">Brussels (UTC+1/+2)</option>
+                  <option value="Europe/Vienna">Vienna (UTC+1/+2)</option>
+                  <option value="Europe/Stockholm">Stockholm (UTC+1/+2)</option>
+                  <option value="Europe/Oslo">Oslo (UTC+1/+2)</option>
+                  <option value="Europe/Copenhagen">Copenhagen (UTC+1/+2)</option>
+                  <option value="Europe/Helsinki">Helsinki (UTC+2/+3)</option>
+                  <option value="Europe/Athens">Athens (UTC+2/+3)</option>
+                  <option value="Europe/Istanbul">Istanbul (UTC+3)</option>
+                  <option value="Europe/Moscow">Moscow (UTC+3)</option>
+                  <option value="Europe/Zurich">Zurich (UTC+1/+2)</option>
+                  <option value="Europe/Dublin">Dublin (UTC+0/+1)</option>
+                  <option value="Europe/Lisbon">Lisbon (UTC+0/+1)</option>
                 </optgroup>
                 <optgroup label="Asia">
-                  <option value="Asia/Dubai">Dubai (GST)</option>
-                  <option value="Asia/Kolkata">India (IST)</option>
-                  <option value="Asia/Shanghai">China (CST)</option>
-                  <option value="Asia/Hong_Kong">Hong Kong (HKT)</option>
-                  <option value="Asia/Tokyo">Tokyo (JST)</option>
-                  <option value="Asia/Seoul">Seoul (KST)</option>
-                  <option value="Asia/Singapore">Singapore (SGT)</option>
-                  <option value="Asia/Bangkok">Bangkok (ICT)</option>
-                  <option value="Asia/Jakarta">Jakarta (WIB)</option>
-                  <option value="Asia/Manila">Manila (PHT)</option>
-                  <option value="Asia/Taipei">Taipei (CST)</option>
-                  <option value="Asia/Karachi">Karachi (PKT)</option>
-                  <option value="Asia/Dhaka">Dhaka (BST)</option>
-                  <option value="Asia/Riyadh">Riyadh (AST)</option>
-                  <option value="Asia/Tel_Aviv">Tel Aviv (IST)</option>
+                  <option value="Asia/Dubai">Dubai (UTC+4)</option>
+                  <option value="Asia/Kolkata">India - Kolkata (UTC+5:30)</option>
+                  <option value="Asia/Shanghai">China - Shanghai (UTC+8)</option>
+                  <option value="Asia/Hong_Kong">Hong Kong (UTC+8)</option>
+                  <option value="Asia/Tokyo">Tokyo (UTC+9)</option>
+                  <option value="Asia/Seoul">Seoul (UTC+9)</option>
+                  <option value="Asia/Singapore">Singapore (UTC+8)</option>
+                  <option value="Asia/Bangkok">Bangkok (UTC+7)</option>
+                  <option value="Asia/Jakarta">Jakarta (UTC+7)</option>
+                  <option value="Asia/Manila">Manila (UTC+8)</option>
+                  <option value="Asia/Taipei">Taipei (UTC+8)</option>
+                  <option value="Asia/Karachi">Karachi (UTC+5)</option>
+                  <option value="Asia/Dhaka">Dhaka (UTC+6)</option>
+                  <option value="Asia/Riyadh">Riyadh (UTC+3)</option>
+                  <option value="Asia/Tel_Aviv">Tel Aviv (UTC+2/+3)</option>
                 </optgroup>
                 <optgroup label="Australia & Pacific">
-                  <option value="Australia/Sydney">Sydney (AEDT/AEST)</option>
-                  <option value="Australia/Melbourne">Melbourne (AEDT/AEST)</option>
-                  <option value="Australia/Brisbane">Brisbane (AEST)</option>
-                  <option value="Australia/Perth">Perth (AWST)</option>
-                  <option value="Australia/Adelaide">Adelaide (ACDT/ACST)</option>
-                  <option value="Pacific/Auckland">Auckland (NZDT/NZST)</option>
-                  <option value="Pacific/Fiji">Fiji (FJT)</option>
+                  <option value="Australia/Sydney">Sydney (UTC+10/+11)</option>
+                  <option value="Australia/Melbourne">Melbourne (UTC+10/+11)</option>
+                  <option value="Australia/Brisbane">Brisbane (UTC+10)</option>
+                  <option value="Australia/Perth">Perth (UTC+8)</option>
+                  <option value="Australia/Adelaide">Adelaide (UTC+9:30/+10:30)</option>
+                  <option value="Pacific/Auckland">Auckland (UTC+12/+13)</option>
+                  <option value="Pacific/Fiji">Fiji (UTC+12/+13)</option>
                 </optgroup>
                 <optgroup label="South America">
-                  <option value="America/Sao_Paulo">São Paulo (BRT)</option>
-                  <option value="America/Buenos_Aires">Buenos Aires (ART)</option>
-                  <option value="America/Santiago">Santiago (CLT/CLST)</option>
-                  <option value="America/Bogota">Bogotá (COT)</option>
-                  <option value="America/Lima">Lima (PET)</option>
-                  <option value="America/Mexico_City">Mexico City (CST)</option>
+                  <option value="America/Sao_Paulo">São Paulo (UTC-3/-2)</option>
+                  <option value="America/Buenos_Aires">Buenos Aires (UTC-3)</option>
+                  <option value="America/Santiago">Santiago (UTC-4/-3)</option>
+                  <option value="America/Bogota">Bogotá (UTC-5)</option>
+                  <option value="America/Lima">Lima (UTC-5)</option>
+                  <option value="America/Mexico_City">Mexico City (UTC-6/-5)</option>
                 </optgroup>
                 <optgroup label="Africa">
-                  <option value="Africa/Cairo">Cairo (EET)</option>
-                  <option value="Africa/Johannesburg">Johannesburg (SAST)</option>
-                  <option value="Africa/Lagos">Lagos (WAT)</option>
-                  <option value="Africa/Nairobi">Nairobi (EAT)</option>
-                  <option value="Africa/Casablanca">Casablanca (WET)</option>
+                  <option value="Africa/Cairo">Cairo (UTC+2)</option>
+                  <option value="Africa/Johannesburg">Johannesburg (UTC+2)</option>
+                  <option value="Africa/Lagos">Lagos (UTC+1)</option>
+                  <option value="Africa/Nairobi">Nairobi (UTC+3)</option>
+                  <option value="Africa/Casablanca">Casablanca (UTC+0/+1)</option>
                 </optgroup>
                 <optgroup label="Middle East">
-                  <option value="Asia/Jerusalem">Jerusalem (IST)</option>
-                  <option value="Asia/Beirut">Beirut (EET)</option>
-                  <option value="Asia/Baghdad">Baghdad (AST)</option>
+                  <option value="Asia/Jerusalem">Jerusalem (UTC+2/+3)</option>
+                  <option value="Asia/Beirut">Beirut (UTC+2/+3)</option>
+                  <option value="Asia/Baghdad">Baghdad (UTC+3)</option>
                 </optgroup>
               </select>
             </div>

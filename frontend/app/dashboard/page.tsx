@@ -24,28 +24,39 @@ export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState('');
 
   useEffect(() => {
-    const userId = localStorage.getItem('userId');
-    const email = localStorage.getItem('userEmail');
-    
-    if (!userId) {
-      router.push('/');
-      return;
-    }
+    const initDashboard = async () => {
+      // Get Supabase session
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      
+      if (sessionError || !session) {
+        router.push('/');
+        return;
+      }
 
-    setUserEmail(email || '');
-    loadData(userId);
+      const userId = session.user.id;
+      const email = session.user.email || '';
 
-    // Set up real-time subscription for runs
-    const runsSubscription = supabase
-      .channel('runs_changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'runs' }, () => {
-        loadData(userId);
-      })
-      .subscribe();
+      // Update localStorage
+      localStorage.setItem('userId', userId);
+      localStorage.setItem('userEmail', email);
 
-    return () => {
-      runsSubscription.unsubscribe();
+      setUserEmail(email);
+      loadData(userId);
+
+      // Set up real-time subscription for runs
+      const runsSubscription = supabase
+        .channel('runs_changes')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'runs' }, () => {
+          loadData(userId);
+        })
+        .subscribe();
+
+      return () => {
+        runsSubscription.unsubscribe();
+      };
     };
+
+    initDashboard();
   }, [router]);
 
   const loadData = async (userId: string) => {
