@@ -118,7 +118,7 @@ export default function OnboardingPage() {
             <p className="text-sm text-gray-600 mb-4">
               How should your agent write emails?
             </p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {(['professional', 'friendly', 'casual'] as const).map((tone) => (
                 <button
                   key={tone}
@@ -131,7 +131,7 @@ export default function OnboardingPage() {
                   }`}
                 >
                   <div className="font-semibold text-gray-900 capitalize">{tone}</div>
-                  <div className="text-xs text-gray-600 mt-1">
+                  <div className="text-xs text-gray-600 mt-1 break-words">
                     {tone === 'professional' && 'Formal and business-like'}
                     {tone === 'friendly' && 'Warm and approachable'}
                     {tone === 'casual' && 'Relaxed and conversational'}
