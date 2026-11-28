@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
@@ -9,9 +9,14 @@ interface ThoughtStep {
   id: string;
   step_number: number;
   thought: string;
-  tool_calls?: any[];
+  tool_calls?: ToolCall[];
   result?: string;
   created_at: string;
+}
+
+interface ToolCall {
+  name: string;
+  arguments: Record<string, unknown>;
 }
 
 interface Run {
@@ -54,11 +59,10 @@ export default function RunDetailPage() {
     return () => {
       stepsSubscription.unsubscribe();
     };
-  }, [params.id, router]);
+  }, [params.id, router, loadRunData]);
 
-  const loadRunData = async () => {
+  const loadRunData = useCallback(async () => {
     try {
-      // Load run details
       const { data: runData, error: runError } = await supabase
         .from('runs')
         .select('*')
@@ -68,7 +72,6 @@ export default function RunDetailPage() {
       if (runError) throw runError;
       setRun(runData);
 
-      // Load thought steps
       const { data: stepsData, error: stepsError } = await supabase
         .from('thought_steps')
         .select('*')
@@ -78,12 +81,12 @@ export default function RunDetailPage() {
       if (stepsError) throw stepsError;
       setSteps(stepsData || []);
 
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error loading run data:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [params.id]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -238,7 +241,7 @@ export default function RunDetailPage() {
                             {/* Tool Calls */}
                             {step.tool_calls && step.tool_calls.length > 0 && (
                               <div className="space-y-2 mb-3">
-                                {step.tool_calls.map((tool: any, toolIndex: number) => (
+                                {step.tool_calls.map((tool: ToolCall, toolIndex: number) => (
                                   <div key={toolIndex} className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                                     <div className="flex items-start gap-2">
                                       <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
 export default function AuthCallback() {
@@ -64,9 +65,9 @@ export default function AuthCallback() {
           }
         }, 1500);
 
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Auth callback error:', err);
-        setError(err.message || 'Authentication failed');
+        setError(err instanceof Error ? err.message : 'Authentication failed');
         setStatus('error');
       }
     };
@@ -112,12 +113,12 @@ export default function AuthCallback() {
         </div>
         <h2 className="text-xl font-semibold text-gray-900 mb-2">Authentication Failed</h2>
         <p className="text-gray-600 mb-6">{error}</p>
-        <a
+        <Link
           href="/"
           className="inline-block bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-6 rounded-lg transition"
         >
           Back to Home
-        </a>
+        </Link>
       </div>
     </div>
   );

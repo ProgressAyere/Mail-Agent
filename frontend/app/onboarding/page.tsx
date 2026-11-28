@@ -43,9 +43,9 @@ export default function OnboardingPage() {
 
       // Redirect to dashboard
       router.push('/dashboard');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Onboarding error:', err);
-      alert(err.message || 'Failed to save preferences');
+      alert(err instanceof Error ? err.message : 'Failed to save preferences');
     } finally {
       setLoading(false);
     }

@@ -69,7 +69,7 @@ export default function DashboardPage() {
       if (approvalsError) throw approvalsError;
       setPendingApprovalsCount(count || 0);
 
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error loading dashboard data:', err);
     } finally {
       setLoading(false);
@@ -98,9 +98,9 @@ export default function DashboardPage() {
       const userId = localStorage.getItem('userId');
       if (userId) loadData(userId);
 
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Simulation error:', err);
-      alert(err.message || 'Failed to simulate email');
+      alert(err instanceof Error ? err.message : 'Failed to simulate email');
     } finally {
       setSimulating(false);
     }
