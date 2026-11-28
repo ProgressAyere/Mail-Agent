@@ -55,9 +55,9 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-      <div className="max-w-2xl w-full bg-white rounded-2xl shadow-xl p-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
+      <div className="max-w-2xl w-full bg-white rounded-2xl shadow-xl p-6 sm:p-8">
+        <div className="mb-6 sm:mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
             Let&apos;s set up your agent
           </h1>
           <p className="text-gray-600">
@@ -65,10 +65,10 @@ export default function OnboardingPage() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-8">
+        <form onSubmit={handleSubmit} className="space-y-6 sm:space-y-8">
           {/* Working Hours */}
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Working Hours</h2>
+            <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Working Hours</h2>
             <p className="text-sm text-gray-600 mb-4">
               When should your agent be active?
             </p>
@@ -102,19 +102,93 @@ export default function OnboardingPage() {
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Timezone
               </label>
-              <input
-                type="text"
+              <select
                 value={formData.timezone}
                 onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
                 required
-              />
+              >
+                <optgroup label="US & Canada">
+                  <option value="America/New_York">Eastern Time (ET)</option>
+                  <option value="America/Chicago">Central Time (CT)</option>
+                  <option value="America/Denver">Mountain Time (MT)</option>
+                  <option value="America/Los_Angeles">Pacific Time (PT)</option>
+                  <option value="America/Anchorage">Alaska Time (AKT)</option>
+                  <option value="Pacific/Honolulu">Hawaii Time (HST)</option>
+                </optgroup>
+                <optgroup label="Europe">
+                  <option value="Europe/London">London (GMT/BST)</option>
+                  <option value="Europe/Paris">Paris (CET/CEST)</option>
+                  <option value="Europe/Berlin">Berlin (CET/CEST)</option>
+                  <option value="Europe/Rome">Rome (CET/CEST)</option>
+                  <option value="Europe/Madrid">Madrid (CET/CEST)</option>
+                  <option value="Europe/Amsterdam">Amsterdam (CET/CEST)</option>
+                  <option value="Europe/Brussels">Brussels (CET/CEST)</option>
+                  <option value="Europe/Vienna">Vienna (CET/CEST)</option>
+                  <option value="Europe/Stockholm">Stockholm (CET/CEST)</option>
+                  <option value="Europe/Oslo">Oslo (CET/CEST)</option>
+                  <option value="Europe/Copenhagen">Copenhagen (CET/CEST)</option>
+                  <option value="Europe/Helsinki">Helsinki (EET/EEST)</option>
+                  <option value="Europe/Athens">Athens (EET/EEST)</option>
+                  <option value="Europe/Istanbul">Istanbul (TRT)</option>
+                  <option value="Europe/Moscow">Moscow (MSK)</option>
+                  <option value="Europe/Zurich">Zurich (CET/CEST)</option>
+                  <option value="Europe/Dublin">Dublin (GMT/IST)</option>
+                  <option value="Europe/Lisbon">Lisbon (WET/WEST)</option>
+                </optgroup>
+                <optgroup label="Asia">
+                  <option value="Asia/Dubai">Dubai (GST)</option>
+                  <option value="Asia/Kolkata">India (IST)</option>
+                  <option value="Asia/Shanghai">China (CST)</option>
+                  <option value="Asia/Hong_Kong">Hong Kong (HKT)</option>
+                  <option value="Asia/Tokyo">Tokyo (JST)</option>
+                  <option value="Asia/Seoul">Seoul (KST)</option>
+                  <option value="Asia/Singapore">Singapore (SGT)</option>
+                  <option value="Asia/Bangkok">Bangkok (ICT)</option>
+                  <option value="Asia/Jakarta">Jakarta (WIB)</option>
+                  <option value="Asia/Manila">Manila (PHT)</option>
+                  <option value="Asia/Taipei">Taipei (CST)</option>
+                  <option value="Asia/Karachi">Karachi (PKT)</option>
+                  <option value="Asia/Dhaka">Dhaka (BST)</option>
+                  <option value="Asia/Riyadh">Riyadh (AST)</option>
+                  <option value="Asia/Tel_Aviv">Tel Aviv (IST)</option>
+                </optgroup>
+                <optgroup label="Australia & Pacific">
+                  <option value="Australia/Sydney">Sydney (AEDT/AEST)</option>
+                  <option value="Australia/Melbourne">Melbourne (AEDT/AEST)</option>
+                  <option value="Australia/Brisbane">Brisbane (AEST)</option>
+                  <option value="Australia/Perth">Perth (AWST)</option>
+                  <option value="Australia/Adelaide">Adelaide (ACDT/ACST)</option>
+                  <option value="Pacific/Auckland">Auckland (NZDT/NZST)</option>
+                  <option value="Pacific/Fiji">Fiji (FJT)</option>
+                </optgroup>
+                <optgroup label="South America">
+                  <option value="America/Sao_Paulo">São Paulo (BRT)</option>
+                  <option value="America/Buenos_Aires">Buenos Aires (ART)</option>
+                  <option value="America/Santiago">Santiago (CLT/CLST)</option>
+                  <option value="America/Bogota">Bogotá (COT)</option>
+                  <option value="America/Lima">Lima (PET)</option>
+                  <option value="America/Mexico_City">Mexico City (CST)</option>
+                </optgroup>
+                <optgroup label="Africa">
+                  <option value="Africa/Cairo">Cairo (EET)</option>
+                  <option value="Africa/Johannesburg">Johannesburg (SAST)</option>
+                  <option value="Africa/Lagos">Lagos (WAT)</option>
+                  <option value="Africa/Nairobi">Nairobi (EAT)</option>
+                  <option value="Africa/Casablanca">Casablanca (WET)</option>
+                </optgroup>
+                <optgroup label="Middle East">
+                  <option value="Asia/Jerusalem">Jerusalem (IST)</option>
+                  <option value="Asia/Beirut">Beirut (EET)</option>
+                  <option value="Asia/Baghdad">Baghdad (AST)</option>
+                </optgroup>
+              </select>
             </div>
           </div>
 
           {/* Tone */}
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Communication Tone</h2>
+            <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Communication Tone</h2>
             <p className="text-sm text-gray-600 mb-4">
               How should your agent write emails?
             </p>
@@ -143,7 +217,7 @@ export default function OnboardingPage() {
 
           {/* Autonomy Level */}
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Autonomy Level</h2>
+            <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Autonomy Level</h2>
             <p className="text-sm text-gray-600 mb-4">
               How much control do you want?
             </p>
@@ -169,14 +243,14 @@ export default function OnboardingPage() {
                   key={option.value}
                   type="button"
                   onClick={() => setFormData({ ...formData, autonomyLevel: option.value })}
-                  className={`w-full p-4 border-2 rounded-lg text-left transition ${
+                  className={`w-full p-3 sm:p-4 border-2 rounded-lg text-left transition ${
                     formData.autonomyLevel === option.value
                       ? 'border-indigo-600 bg-indigo-50'
                       : 'border-gray-300 hover:border-gray-400'
                   }`}
                 >
-                  <div className="font-semibold text-gray-900">{option.label}</div>
-                  <div className="text-sm text-gray-600 mt-1">{option.description}</div>
+                  <div className="text-sm sm:text-base font-semibold text-gray-900">{option.label}</div>
+                  <div className="text-xs sm:text-sm text-gray-600 mt-1">{option.description}</div>
                 </button>
               ))}
             </div>
