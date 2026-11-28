@@ -3,51 +3,50 @@
 export const dynamic = 'force-dynamic';
 
 import { useEffect, useState, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
 function AuthCallbackContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const handleCallback = async () => {
       try {
-        const code = searchParams.get('code');
-        const error = searchParams.get('error');
+        // Get the session from the URL hash
+        const { data: { session }, error } = await supabase.auth.getSession();
 
         if (error) {
-          setError(error);
+          setError(error.message);
           setStatus('error');
           return;
         }
 
-        if (!code) {
-          setError('No authorization code received');
+        if (!session) {
+          setError('No session found');
           setStatus('error');
           return;
         }
 
-        // Exchange code for tokens with backend
-        const response = await fetch('/api/auth/callback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code }),
-        });
-
-        if (!response.ok) {
-          const data = await response.json();
-          throw new Error(data.error || 'Authentication failed');
-        }
-
-        const { userId, email } = await response.json();
+        const userId = session.user.id;
+        const email = session.user.email;
 
         // Store user session
         localStorage.setItem('userId', userId);
-        localStorage.setItem('userEmail', email);
+        localStorage.setItem('userEmail', email || '');
+
+        // Store the access token for Gmail API calls
+        const providerToken = session.provider_token;
+        const providerRefreshToken = session.provider_refresh_token;
+        
+        if (providerToken) {
+          localStorage.setItem('googleAccessToken', providerToken);
+        }
+        if (providerRefreshToken) {
+          localStorage.setItem('googleRefreshToken', providerRefreshToken);
+        }
 
         setStatus('success');
 
@@ -67,7 +66,7 @@ function AuthCallbackContent() {
           }
         }, 1500);
 
-      } catch (err: unknown) {
+      } catch (err) {
         console.error('Auth callback error:', err);
         setError(err instanceof Error ? err.message : 'Authentication failed');
         setStatus('error');
@@ -75,7 +74,7 @@ function AuthCallbackContent() {
     };
 
     handleCallback();
-  }, [searchParams, router]);
+  }, [router]);
 
   if (status === 'loading') {
     return (

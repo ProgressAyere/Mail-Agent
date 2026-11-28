@@ -1,4 +1,37 @@
+'use client';
+
+import { supabase } from '@/lib/supabase';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+
 export default function HomePage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+          scopes: 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/calendar',
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'consent',
+          },
+        },
+      });
+
+      if (error) throw error;
+      
+      // User will be redirected to Google
+    } catch (error) {
+      console.error('Sign in error:', error);
+      alert('Failed to sign in with Google');
+      setLoading(false);
+    }
+  };
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
       <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center">
@@ -54,9 +87,10 @@ export default function HomePage() {
           </div>
         </div>
 
-        <a
-          href="/api/auth/google"
-          className="w-full inline-flex items-center justify-center gap-3 bg-white border-2 border-gray-300 hover:border-gray-400 text-gray-700 font-semibold py-3 px-6 rounded-lg transition-all hover:shadow-md"
+        <button
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="w-full inline-flex items-center justify-center gap-3 bg-white border-2 border-gray-300 hover:border-gray-400 text-gray-700 font-semibold py-3 px-6 rounded-lg transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path
@@ -76,8 +110,8 @@ export default function HomePage() {
               d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
             />
           </svg>
-          Sign in with Google
-        </a>
+          {loading ? 'Connecting...' : 'Sign in with Google'}
+        </button>
 
         <p className="mt-4 text-xs text-gray-500">
           We&apos;ll only access your Gmail to manage emails on your behalf
