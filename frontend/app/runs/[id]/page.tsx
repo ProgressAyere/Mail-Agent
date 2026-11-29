@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
+import { LogOut } from 'lucide-react';
 
 type Json = Record<string, unknown> | null;
 
@@ -122,6 +123,12 @@ export default function RunDetailPage() {
   const [steps, setSteps] = useState<RunStep[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    localStorage.clear();
+    router.push('/');
+  };
+
   const loadRunData = useCallback(async () => {
     try {
       const { data: runData, error: runError } = await supabase
@@ -202,28 +209,40 @@ export default function RunDetailPage() {
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex items-center gap-4">
-            <Link href="/dashboard" className="p-2 hover:bg-gray-100 rounded-lg transition">
-              <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </Link>
-            <div className="flex-1">
-              <h1 className="text-2xl font-bold text-gray-900">{thread?.subject || 'Run'}</h1>
-              <div className="flex flex-wrap items-center gap-3 mt-1">
-                <span className={`px-2 py-1 text-xs font-semibold rounded ${statusColor(run.status)}`}>
-                  {run.status.replace('_', ' ')}
-                </span>
-                {thread?.category && (
-                  <span className="px-2 py-1 text-xs font-semibold rounded bg-gray-100 text-gray-800">
-                    {thread.category.replace('_', ' ')}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4 flex-1">
+              <Link href="/dashboard" className="p-2 hover:bg-gray-100 rounded-lg transition">
+                <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                </svg>
+              </Link>
+              <div className="flex-1">
+                <h1 className="text-2xl font-bold text-gray-900">{thread?.subject || 'Run'}</h1>
+                <div className="flex flex-wrap items-center gap-3 mt-1">
+                  <span className={`px-2 py-1 text-xs font-semibold rounded ${statusColor(run.status)}`}>
+                    {run.status.replace('_', ' ')}
                   </span>
-                )}
-                <span className="text-sm text-gray-500">
-                  Duration: {formatDuration(run.started_at || run.created_at, run.finished_at)}
-                </span>
+                  {thread?.category && (
+                    <span className="px-2 py-1 text-xs font-semibold rounded bg-gray-100 text-gray-800">
+                      {thread.category.replace('_', ' ')}
+                    </span>
+                  )}
+                  <span className="text-sm text-gray-500">
+                    Duration: {formatDuration(run.started_at || run.created_at, run.finished_at)}
+                  </span>
+                </div>
               </div>
             </div>
+            <button
+              onClick={handleSignOut}
+              className="group p-2 hover:bg-gray-100 rounded-lg transition relative"
+              title="Sign Out"
+            >
+              <LogOut className="w-5 h-5 text-gray-600 group-hover:text-gray-900" />
+              <span className="absolute right-0 top-full mt-2 px-2 py-1 bg-gray-800 text-white text-xs rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                Sign Out
+              </span>
+            </button>
           </div>
         </div>
       </header>

@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
+import { LogOut } from 'lucide-react';
 
 interface Run {
   id: string;
@@ -55,6 +56,16 @@ export default function DashboardPage() {
   const [emailType, setEmailType] = useState('');
   const [userEmail, setUserEmail] = useState('');
 
+  const handleSignOut = async () => {
+    try {
+      await supabase.auth.signOut();
+      localStorage.clear();
+      router.push('/');
+    } catch (error) {
+      console.error('Sign out error:', error);
+    }
+  };
+
   const loadData = useCallback(async () => {
     try {
       const { data: runsData, error: runsError } = await supabase
@@ -81,7 +92,7 @@ export default function DashboardPage() {
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
-    (async () => {
+    const initDashboard = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
         router.push('/');
@@ -90,15 +101,21 @@ export default function DashboardPage() {
       setUserEmail(session.user.email || '');
       await loadData();
 
-      channel = supabase
-        .channel('dashboard-changes')
+      // Set up realtime subscription
+      channel = supabase.channel('dashboard-changes');
+      
+      channel
         .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_runs' }, () => loadData())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'actions' }, () => loadData())
         .subscribe();
-    })();
+    };
+
+    initDashboard();
 
     return () => {
-      if (channel) supabase.removeChannel(channel);
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
     };
   }, [router, loadData]);
 
@@ -168,6 +185,16 @@ export default function DashboardPage() {
               >
                 Settings
               </Link>
+              <button
+                onClick={handleSignOut}
+                className="group relative inline-flex items-center gap-2 px-3 sm:px-4 py-2 border border-red-300 rounded-lg hover:bg-red-50 transition text-sm sm:text-base text-red-600"
+                title="Sign Out"
+              >
+                <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span className="hidden group-hover:inline absolute right-full mr-2 px-2 py-1 bg-gray-900 text-white text-xs rounded whitespace-nowrap">
+                  Sign Out
+                </span>
+              </button>
             </div>
           </div>
         </div>

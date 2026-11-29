@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { LogOut } from 'lucide-react';
 
 const TIMEZONES: { group: string; zones: [string, string][] }[] = [
   {
@@ -170,8 +171,24 @@ export default function OnboardingPage() {
     }
   };
 
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    localStorage.clear();
+    router.push('/');
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+      <button
+        onClick={handleSignOut}
+        className="group fixed top-4 right-4 p-2 bg-white hover:bg-gray-100 rounded-lg shadow-md transition z-10"
+        title="Sign Out"
+      >
+        <LogOut className="w-5 h-5 text-gray-600 group-hover:text-gray-900" />
+        <span className="absolute right-0 top-full mt-2 px-2 py-1 bg-gray-800 text-white text-xs rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+          Sign Out
+        </span>
+      </button>
       <div className="max-w-2xl w-full bg-white rounded-2xl shadow-xl p-6 sm:p-8">
         <div className="mb-6 sm:mb-8">
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
