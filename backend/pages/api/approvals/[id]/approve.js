@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     .eq('id', id).eq('user_id', user.id).single();
 
   if (error || !action) return res.status(404).json({ error: 'Action not found' });
-  if (action.status !== 'pending_approval') {
+  if (!['pending_approval', 'draft'].includes(action.status)) {
     return res.status(409).json({ error: `Action is already ${action.status}` });
   }
 
