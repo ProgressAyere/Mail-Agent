@@ -91,6 +91,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let isSubscribed = false;
 
     const initDashboard = async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -101,13 +102,17 @@ export default function DashboardPage() {
       setUserEmail(session.user.email || '');
       await loadData();
 
-      // Set up realtime subscription
-      channel = supabase.channel('dashboard-changes');
-      
-      channel
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_runs' }, () => loadData())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'actions' }, () => loadData())
-        .subscribe();
+      // Set up realtime subscription (only if not already subscribed)
+      if (!isSubscribed) {
+        channel = supabase.channel('dashboard-changes');
+        
+        channel
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_runs' }, () => loadData())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'actions' }, () => loadData())
+          .subscribe();
+        
+        isSubscribed = true;
+      }
     };
 
     initDashboard();
@@ -115,6 +120,7 @@ export default function DashboardPage() {
     return () => {
       if (channel) {
         supabase.removeChannel(channel);
+        isSubscribed = false;
       }
     };
   }, [router, loadData]);

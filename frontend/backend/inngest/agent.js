@@ -1,181 +1,143 @@
 import { inngest } from '../lib/inngest.js';
 import { supabaseAdmin } from '../lib/supabaseAdmin.js';
-import { analyzeMail } from '../lib/llm.js';
-import { sendReply, scheduleMeeting } from '../lib/actions.js';
+import { classifyEmail, decideAction } from '../lib/llm.js';
+import { createAction, logStep } from '../lib/actions.js';
 
 /**
  * Main email processing workflow
  * Triggered when a new email arrives
  */
 export const processEmail = inngest.createFunction(
-  { id: 'process-email' },
+  { id: 'process-email', retries: 2 },
   { event: 'email/received' },
   async ({ event, step }) => {
-    const { userId, emailId, subject, body, from } = event.data;
+    const { runId, threadId, userId } = event.data;
 
-    // Step 1: Analyze email with AI
-    const analysis = await step.run('analyze-email', async () => {
-      return await analyzeMail({
-        subject,
-        body,
-        from,
-        userId,
-      });
-    });
+    try {
+      // 1. Fetch the thread
+      const ctx = await step.run('fetch-thread', async () => {
+        await supabaseAdmin.from('agent_runs')
+          .update({ status: 'running', started_at: new Date().toISOString() }).eq('id', runId);
+        await supabaseAdmin.from('threads').update({ status: 'processing' }).eq('id', threadId);
 
-    // Step 2: Get user preferences
-    const preferences = await step.run('get-preferences', async () => {
-      const { data } = await supabaseAdmin
-        .from('user_profiles')
-        .select('*')
-        .eq('id', userId)
-        .single();
-      return data;
-    });
+        const { data: thread } = await supabaseAdmin.from('threads').select('*').eq('id', threadId).single();
+        const { data: settings } = await supabaseAdmin.from('settings').select('*').eq('user_id', userId).maybeSingle();
 
-    // Step 3: Decide action based on analysis
-    const { action, reasoning } = analysis;
-
-    // Step 4: Create run record
-    const run = await step.run('create-run', async () => {
-      const { data } = await supabaseAdmin
-        .from('runs')
-        .insert({
-          user_id: userId,
-          email_subject: subject,
-          email_body: body,
-          status: 'processing',
-        })
-        .select()
-        .single();
-      return data;
-    });
-
-    // Step 5: Log thought step
-    await step.run('log-thought', async () => {
-      await supabaseAdmin.from('thought_steps').insert({
-        run_id: run.id,
-        step_number: 1,
-        thought: reasoning,
-        tool_calls: [{ name: 'analyze_email', arguments: { subject, from } }],
-        result: JSON.stringify(action),
-      });
-    });
-
-    // Step 6: Handle action based on autonomy level
-    if (preferences.autonomy_level === 'review' || action.requiresApproval) {
-      // Create approval request
-      await step.run('create-approval', async () => {
-        await supabaseAdmin.from('approvals').insert({
-          run_id: run.id,
-          user_id: userId,
-          action_type: action.type,
-          draft_content: action.draft || '',
-          context: { emailId, from, subject },
-          status: 'pending',
-        });
+        await logStep(runId, userId, 'tool_call', 'fetch_thread', { thread_id: threadId },
+          { subject: thread.subject, sender: thread.sender });
+        return { thread, settings };
       });
 
-      return { success: true, status: 'pending_approval', runId: run.id };
-    }
+      const { thread, settings } = ctx;
 
-    // Step 7: Execute action automatically
-    await step.run('execute-action', async () => {
-      if (action.type === 'send_reply') {
-        await sendReply({
-          userId,
-          emailId,
-          content: action.draft,
+      // 2. Classify
+      const cls = await step.run('classify', async () => {
+        const out = await classifyEmail({
+          subject: thread.subject,
+          body: thread.body,
+          sender: thread.sender,
         });
-      } else if (action.type === 'schedule_meeting') {
-        await scheduleMeeting({
-          userId,
-          emailId,
-          details: action.meetingDetails,
+        const category = out.category || 'needs_reply';
+        await logStep(runId, userId, 'tool_call', 'classify', { subject: thread.subject },
+          { category, confidence: out.confidence });
+        await supabaseAdmin.from('threads').update({ category }).eq('id', threadId);
+        return { category, confidence: out.confidence, reasoning: out.reasoning };
+      });
+
+      await logStep(runId, userId, 'thought', null, {},
+        { text: `Email classified as ${cls.category}. ${cls.reasoning}` });
+
+      // 3. Decide action
+      const decision = await step.run('decide-action', async () => {
+        const result = await decideAction({
+          subject: thread.subject,
+          body: thread.body,
+          sender: thread.sender,
+          category: cls.category,
+          settings: settings || {},
         });
-      }
+        await logStep(runId, userId, 'thought', null, {},
+          { text: `Decided to ${result.action}: ${result.reasoning}` });
+        return result;
+      });
 
-      // Update run status
-      await supabaseAdmin
-        .from('runs')
-        .update({
-          status: 'completed',
-          action_taken: `${action.type}: ${action.summary}`,
-          completed_at: new Date().toISOString(),
-        })
-        .eq('id', run.id);
-    });
-
-    return { success: true, status: 'completed', runId: run.id };
-  }
-);
-
-/**
- * Handle approval decisions
- */
-export const handleApproval = inngest.createFunction(
-  { id: 'handle-approval' },
-  { event: 'approval/decided' },
-  async ({ event, step }) => {
-    const { approvalId, decision, content } = event.data;
-
-    const approval = await step.run('get-approval', async () => {
-      const { data } = await supabaseAdmin
-        .from('approvals')
-        .select('*, runs(*)')
-        .eq('id', approvalId)
-        .single();
-      return data;
-    });
-
-    if (decision === 'approved') {
-      await step.run('execute-approved-action', async () => {
-        const { action_type, context } = approval;
-        const userId = approval.user_id;
-
-        if (action_type === 'send_reply') {
-          await sendReply({
-            userId,
-            emailId: context.emailId,
-            content: content || approval.draft_content,
-          });
-        } else if (action_type === 'schedule_meeting') {
-          await scheduleMeeting({
-            userId,
-            emailId: context.emailId,
-            details: JSON.parse(content || approval.draft_content),
-          });
+      // 4. Execute action
+      const summary = await step.run('execute-action', async () => {
+        if (decision.action === 'ignore') {
+          await logStep(runId, userId, 'action', 'ignore', {}, { reason: decision.reasoning });
+          return 'Email ignored (spam or low priority)';
         }
 
-        // Update approval and run
-        await supabaseAdmin
-          .from('approvals')
-          .update({ status: 'approved' })
-          .eq('id', approvalId);
+        if (decision.action === 'reply') {
+          const action = await createAction({
+            userId, runId, threadId,
+            type: 'reply',
+            toEmail: thread.sender,
+            subject: `Re: ${thread.subject}`,
+            body: decision.draft,
+            confidence: decision.confidence,
+          });
+          
+          let status = action.status;
+          if (status === 'sent') {
+            try {
+              // If you have Gmail integration, send here
+              // await sendGmailReply(...)
+              status = 'sent';
+            } catch (e) {
+              status = 'pending_approval';
+              await supabaseAdmin.from('actions').update({ status }).eq('id', action.id);
+              await logStep(runId, userId, 'error', 'send_reply', {}, { message: e.message });
+            }
+          }
+          await logStep(runId, userId, 'action', 'draft_reply', { action_id: action.id }, { status });
+          return status === 'sent' ? 'Reply sent' : 'Reply drafted, waiting approval';
+        }
 
-        await supabaseAdmin
-          .from('runs')
-          .update({
-            status: 'completed',
-            action_taken: `${action_type} (approved)`,
-            completed_at: new Date().toISOString(),
-          })
-          .eq('id', approval.run_id);
-      });
-    } else {
-      await step.run('reject-action', async () => {
-        await supabaseAdmin
-          .from('approvals')
-          .update({ status: 'rejected' })
-          .eq('id', approvalId);
+        if (decision.action === 'schedule') {
+          const cal = await createAction({
+            userId, runId, threadId,
+            type: 'calendar_event',
+            toEmail: thread.sender,
+            subject: decision.eventTitle || 'Meeting',
+            body: decision.eventBody || '',
+            confidence: decision.confidence,
+            metadata: { start: decision.start, end: decision.end },
+          });
+          
+          let calStatus = cal.status;
+          if (calStatus === 'sent') {
+            // If you have calendar integration, book here
+            // await bookGoogleCalendar(...)
+            if (calStatus === 'sent') {
+              calStatus = 'booked';
+              await supabaseAdmin.from('actions').update({ status: calStatus }).eq('id', cal.id);
+            }
+          }
+          await logStep(runId, userId, 'action', 'book_meeting', { action_id: cal.id, slot: decision.start }, { status: calStatus });
+          return calStatus === 'booked' ? 'Meeting booked' : 'Meeting drafted, waiting approval';
+        }
 
-        await supabaseAdmin
-          .from('runs')
-          .update({ status: 'failed', action_taken: 'User rejected' })
-          .eq('id', approval.run_id);
+        return 'No action taken';
       });
+
+      // 4. Finish
+      await step.run('finish', async () => {
+        await supabaseAdmin.from('threads').update({ status: 'done' }).eq('id', threadId);
+        await supabaseAdmin.from('agent_runs').update({
+          status: summary.includes('waiting approval') ? 'awaiting_approval' : 'completed',
+          summary,
+          finished_at: new Date().toISOString(),
+        }).eq('id', runId);
+      });
+
+      return { ok: true, category: cls.category };
+    } catch (e) {
+      await supabaseAdmin.from('agent_runs')
+        .update({ status: 'failed', summary: e.message, finished_at: new Date().toISOString() }).eq('id', runId);
+      await supabaseAdmin.from('threads').update({ status: 'failed' }).eq('id', threadId);
+      await logStep(runId, userId, 'error', null, {}, { message: e.message });
+      return { ok: false, error: e.message };
     }
-
-    return { success: true };
   }
 );

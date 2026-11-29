@@ -50,16 +50,17 @@ function AuthCallbackContent() {
 
         setStatus('success');
 
-        // Check if user needs onboarding
-        const { data: profile } = await supabase
-          .from('user_profiles')
-          .select('onboarding_completed')
-          .eq('id', userId)
-          .single();
+        // Check if user has completed onboarding (settings exist)
+        const { data: settings } = await supabase
+          .from('settings')
+          .select('user_id')
+          .eq('user_id', userId)
+          .maybeSingle();
 
         // Redirect to appropriate page
         setTimeout(() => {
-          if (!profile?.onboarding_completed) {
+          if (!settings) {
+            // No settings = needs onboarding
             router.push('/onboarding');
           } else {
             router.push('/dashboard');
