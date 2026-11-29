@@ -2,210 +2,133 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 
-interface Approval {
+interface Action {
   id: string;
-  run_id: string;
-  action_type: string;
-  draft_content: string;
-  context: Record<string, unknown>;
-  status: 'pending' | 'approved' | 'rejected';
+  run_id: string | null;
+  type: 'reply' | 'calendar_event';
+  status: 'draft' | 'pending_approval' | 'sent' | 'booked' | 'rejected';
+  to_email: string | null;
+  subject: string | null;
+  body: string | null;
+  confidence: number | null;
+  metadata: { start?: string; end?: string; reject_reason?: string | null } | null;
   created_at: string;
-  email_subject?: string;
+  threads: { subject: string | null; sender: string | null } | null;
+}
+
+const isOpen = (a: Action) => a.status === 'pending_approval' || a.status === 'draft';
+
+const typeLabel = (t: string) => (t === 'calendar_event' ? 'Schedule Meeting' : 'Send Reply');
+
+const timeAgo = (d: string) => {
+  const s = Math.floor((Date.now() - new Date(d).getTime()) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+};
+
+const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
+
+async function authHeaders() {
+  const { data: { session } } = await supabase.auth.getSession();
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${session?.access_token ?? ''}`,
+  };
 }
 
 export default function ApprovalsPage() {
   const router = useRouter();
-  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [actions, setActions] = useState<Action[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editedContent, setEditedContent] = useState('');
+  const [editedBody, setEditedBody] = useState('');
   const [processing, setProcessing] = useState<string | null>(null);
 
-  useEffect(() => {
-    const initApprovals = async () => {
-      // Get Supabase session
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      
-      if (sessionError || !session) {
-        router.push('/');
-        return;
-      }
-
-      const userId = session.user.id;
-      
-      // Update localStorage
-      localStorage.setItem('userId', userId);
-
-      loadApprovals(userId);
-
-      // Set up real-time subscription
-      const subscription = supabase
-        .channel('approvals_changes')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'approvals' }, () => {
-          loadApprovals(userId);
-        })
-        .subscribe();
-
-      return () => {
-        subscription.unsubscribe();
-      };
-    };
-
-    initApprovals();
-  }, [router]);
-
-  const loadApprovals = async (userId: string) => {
+  const loadActions = useCallback(async () => {
     try {
       const { data, error } = await supabase
-        .from('approvals')
-        .select(`
-          *,
-          runs!inner(email_subject)
-        `)
-        .eq('user_id', userId)
+        .from('actions')
+        .select('*, threads(subject, sender)')
         .order('created_at', { ascending: false });
-
       if (error) throw error;
-
-      // Flatten the data structure
-      const formattedData = data?.map((item) => ({
-        ...item,
-        email_subject: item.runs?.email_subject,
-      })) || [];
-
-      setApprovals(formattedData);
+      setActions((data as Action[]) || []);
     } catch (err) {
       console.error('Error loading approvals:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleEdit = (approval: Approval) => {
-    setEditingId(approval.id);
-    setEditedContent(approval.draft_content);
-  };
+  useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
 
-  const handleCancelEdit = () => {
-    setEditingId(null);
-    setEditedContent('');
-  };
-
-  const handleApprove = async (approval: Approval) => {
-    setProcessing(approval.id);
-    try {
-      const content = editingId === approval.id ? editedContent : approval.draft_content;
-
-      const response = await fetch(`/api/approvals/${approval.id}/approve`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to approve');
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        router.push('/');
+        return;
       }
+      await loadActions();
+      channel = supabase
+        .channel('actions-changes')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'actions' }, () => loadActions())
+        .subscribe();
+    })();
 
-      // Reset editing state
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [router, loadActions]);
+
+  const handleApprove = async (a: Action) => {
+    setProcessing(a.id);
+    try {
+      const edited = editingId === a.id;
+      const res = await fetch(`/api/approvals/${a.id}/approve`, {
+        method: 'POST',
+        headers: await authHeaders(),
+        body: JSON.stringify(edited ? { body: editedBody } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to approve');
       setEditingId(null);
-      setEditedContent('');
-
-      // Reload approvals
-      const userId = localStorage.getItem('userId');
-      if (userId) loadApprovals(userId);
-
+      setEditedBody('');
+      await loadActions();
     } catch (err) {
-      console.error('Approval error:', err);
-      const message = err instanceof Error ? err.message : 'Failed to approve';
-      alert(message);
+      alert(err instanceof Error ? err.message : 'Failed to approve');
     } finally {
       setProcessing(null);
     }
   };
 
-  const handleReject = async (approvalId: string) => {
-    if (!confirm('Are you sure you want to reject this action?')) {
-      return;
-    }
-
-    setProcessing(approvalId);
+  const handleReject = async (id: string) => {
+    if (!confirm('Are you sure you want to reject this action?')) return;
+    setProcessing(id);
     try {
-      const response = await fetch(`/api/approvals/${approvalId}/reject`, {
+      const res = await fetch(`/api/approvals/${id}/reject`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await authHeaders(),
+        body: JSON.stringify({}),
       });
-
-      if (!response.ok) {
-        throw new Error('Failed to reject');
-      }
-
-      // Reload approvals
-      const userId = localStorage.getItem('userId');
-      if (userId) loadApprovals(userId);
-
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to reject');
+      await loadActions();
     } catch (err) {
-      console.error('Rejection error:', err);
-      const message = err instanceof Error ? err.message : 'Failed to reject';
-      alert(message);
+      alert(err instanceof Error ? err.message : 'Failed to reject');
     } finally {
       setProcessing(null);
     }
   };
 
-  const formatTimeAgo = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-    if (seconds < 60) return 'just now';
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-    return `${Math.floor(seconds / 86400)}d ago`;
-  };
-
-  const getActionTypeLabel = (type: string) => {
-    switch (type) {
-      case 'send_reply':
-        return 'Send Reply';
-      case 'schedule_meeting':
-        return 'Schedule Meeting';
-      case 'forward_email':
-        return 'Forward Email';
-      default:
-        return type;
-    }
-  };
-
-  const getActionTypeIcon = (type: string) => {
-    switch (type) {
-      case 'send_reply':
-        return (
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-          </svg>
-        );
-      case 'schedule_meeting':
-        return (
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-        );
-      default:
-        return (
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-          </svg>
-        );
-    }
-  };
-
-  const pendingApprovals = approvals.filter(a => a.status === 'pending');
-  const completedApprovals = approvals.filter(a => a.status !== 'pending');
+  const open = actions.filter(isOpen);
+  const history = actions.filter((a) => !isOpen(a));
 
   if (loading) {
     return (
@@ -217,14 +140,10 @@ export default function ApprovalsPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
       <header className="bg-white border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center gap-4">
-            <Link
-              href="/dashboard"
-              className="p-2 hover:bg-gray-100 rounded-lg transition"
-            >
+            <Link href="/dashboard" className="p-2 hover:bg-gray-100 rounded-lg transition">
               <svg className="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
               </svg>
@@ -232,190 +151,179 @@ export default function ApprovalsPage() {
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Approvals</h1>
               <p className="text-sm text-gray-600">
-                {pendingApprovals.length} pending {pendingApprovals.length === 1 ? 'action' : 'actions'}
+                {open.length} waiting for review
               </p>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Pending Approvals */}
-        {pendingApprovals.length > 0 && (
+        {open.length > 0 && (
           <div className="mb-8">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Pending Approval</h2>
+            <h2 className="text-lg font-semibold text-gray-900 mb-4">Waiting for review</h2>
             <div className="space-y-4">
-              {pendingApprovals.map((approval) => (
-                <div key={approval.id} className="bg-white rounded-lg border-2 border-indigo-200 shadow-sm">
-                  <div className="p-6">
-                    {/* Header */}
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="flex items-start gap-3">
-                        <div className="p-2 bg-indigo-100 rounded-lg">
-                          {getActionTypeIcon(approval.action_type)}
-                        </div>
+              {open.map((a) => {
+                const editing = editingId === a.id;
+                const busy = processing === a.id;
+                const isReply = a.type === 'reply';
+                return (
+                  <div key={a.id} className="bg-white rounded-lg border-2 border-indigo-200 shadow-sm">
+                    <div className="p-6">
+                      <div className="flex items-start justify-between mb-4">
                         <div>
-                          <h3 className="font-semibold text-gray-900">{getActionTypeLabel(approval.action_type)}</h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-semibold text-gray-900">{typeLabel(a.type)}</h3>
+                            <span className={`text-xs px-2 py-0.5 rounded font-semibold ${
+                              a.status === 'pending_approval'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-gray-100 text-gray-800'
+                            }`}>
+                              {a.status === 'pending_approval' ? 'Needs approval' : 'Draft'}
+                            </span>
+                            {a.confidence != null && (
+                              <span className="text-xs text-gray-500">
+                                Confidence {Math.round(a.confidence * 100)}%
+                              </span>
+                            )}
+                          </div>
                           <p className="text-sm text-gray-600">
-                            Re: {approval.email_subject || 'No subject'}
+                            Re: {a.threads?.subject || a.subject || 'No subject'}
                           </p>
-                          <p className="text-xs text-gray-500 mt-1">{formatTimeAgo(approval.created_at)}</p>
+                          <p className="text-xs text-gray-500 mt-1">
+                            To {a.to_email || a.threads?.sender} · {timeAgo(a.created_at)}
+                          </p>
                         </div>
+                        {a.run_id && (
+                          <Link href={`/runs/${a.run_id}`} className="text-sm text-indigo-600 hover:text-indigo-700">
+                            View trace →
+                          </Link>
+                        )}
                       </div>
-                      <Link
-                        href={`/runs/${approval.run_id}`}
-                        className="text-sm text-indigo-600 hover:text-indigo-700"
-                      >
-                        View trace →
-                      </Link>
-                    </div>
 
-                    {/* Content */}
-                    <div className="mb-4">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        {editingId === approval.id ? 'Edit draft' : 'Draft content'}
-                      </label>
-                      {editingId === approval.id ? (
-                        <textarea
-                          value={editedContent}
-                          onChange={(e) => setEditedContent(e.target.value)}
-                          rows={8}
-                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm"
-                        />
-                      ) : (
-                        <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                          <p className="text-sm text-gray-900 whitespace-pre-wrap">{approval.draft_content}</p>
-                        </div>
-                      )}
-                    </div>
+                      <div className="mb-4">
+                        {isReply ? (
+                          <>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              {editing ? 'Edit draft' : 'Draft reply'}
+                            </label>
+                            {editing ? (
+                              <textarea
+                                value={editedBody}
+                                onChange={(e) => setEditedBody(e.target.value)}
+                                rows={8}
+                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm"
+                              />
+                            ) : (
+                              <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                                <p className="text-sm text-gray-900 whitespace-pre-wrap">{a.body}</p>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                            <p className="text-sm font-medium text-gray-900">{a.subject}</p>
+                            <p className="text-sm text-gray-700 mt-1">
+                              {fmtTime(a.metadata?.start)} to {fmtTime(a.metadata?.end)}
+                            </p>
+                          </div>
+                        )}
+                      </div>
 
-                    {/* Context */}
-                    {approval.context && Object.keys(approval.context).length > 0 && (
-                      <details className="mb-4">
-                        <summary className="text-sm font-medium text-gray-700 cursor-pointer hover:text-gray-900">
-                          View context
-                        </summary>
-                        <div className="mt-2 bg-gray-50 border border-gray-200 rounded-lg p-3">
-                          <pre className="text-xs text-gray-900 overflow-x-auto">
-                            {JSON.stringify(approval.context, null, 2)}
-                          </pre>
-                        </div>
-                      </details>
-                    )}
-
-                    {/* Actions */}
-                    <div className="flex items-center gap-3">
-                      {editingId === approval.id ? (
-                        <>
-                          <button
-                            onClick={() => handleApprove(approval)}
-                            disabled={processing === approval.id}
-                            className="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            {processing === approval.id ? 'Approving...' : 'Approve Changes'}
-                          </button>
-                          <button
-                            onClick={handleCancelEdit}
-                            disabled={processing === approval.id}
-                            className="px-4 py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition"
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            onClick={() => handleApprove(approval)}
-                            disabled={processing === approval.id}
-                            className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            {processing === approval.id ? 'Approving...' : 'Approve'}
-                          </button>
-                          <button
-                            onClick={() => handleEdit(approval)}
-                            disabled={processing === approval.id}
-                            className="flex-1 px-4 py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => handleReject(approval.id)}
-                            disabled={processing === approval.id}
-                            className="px-4 py-2 border border-red-300 hover:bg-red-50 text-red-600 font-semibold rounded-lg transition"
-                          >
-                            Reject
-                          </button>
-                        </>
-                      )}
+                      <div className="flex items-center gap-3">
+                        {editing ? (
+                          <>
+                            <button
+                              onClick={() => handleApprove(a)}
+                              disabled={busy}
+                              className="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg transition disabled:opacity-50"
+                            >
+                              {busy ? 'Sending...' : 'Approve Changes'}
+                            </button>
+                            <button
+                              onClick={() => { setEditingId(null); setEditedBody(''); }}
+                              disabled={busy}
+                              className="px-4 py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => handleApprove(a)}
+                              disabled={busy}
+                              className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg transition disabled:opacity-50"
+                            >
+                              {busy ? 'Working...' : 'Approve'}
+                            </button>
+                            {isReply && (
+                              <button
+                                onClick={() => { setEditingId(a.id); setEditedBody(a.body || ''); }}
+                                disabled={busy}
+                                className="flex-1 px-4 py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleReject(a.id)}
+                              disabled={busy}
+                              className="px-4 py-2 border border-red-300 hover:bg-red-50 text-red-600 font-semibold rounded-lg transition"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* Completed Approvals */}
-        {completedApprovals.length > 0 && (
+        {history.length > 0 && (
           <div>
             <h2 className="text-lg font-semibold text-gray-900 mb-4">History</h2>
             <div className="bg-white rounded-lg border border-gray-200 divide-y divide-gray-200">
-              {completedApprovals.map((approval) => (
-                <div key={approval.id} className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-lg ${
-                        approval.status === 'approved' ? 'bg-green-100' : 'bg-red-100'
-                      }`}>
-                        {approval.status === 'approved' ? (
-                          <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                          </svg>
-                        ) : (
-                          <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        )}
+              {history.map((a) => {
+                const good = a.status === 'sent' || a.status === 'booked';
+                return (
+                  <div key={a.id} className="p-4 flex items-center justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-gray-900">{typeLabel(a.type)}</span>
+                        <span className={`text-xs px-2 py-0.5 rounded ${
+                          good ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                        }`}>
+                          {a.status}
+                        </span>
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-gray-900">{getActionTypeLabel(approval.action_type)}</span>
-                          <span className={`text-xs px-2 py-0.5 rounded ${
-                            approval.status === 'approved' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                          }`}>
-                            {approval.status}
-                          </span>
-                        </div>
-                        <p className="text-sm text-gray-600">
-                          Re: {approval.email_subject || 'No subject'}
-                        </p>
-                      </div>
+                      <p className="text-sm text-gray-600">
+                        Re: {a.threads?.subject || a.subject || 'No subject'}
+                      </p>
                     </div>
                     <div className="flex items-center gap-4">
-                      <span className="text-sm text-gray-500">{formatTimeAgo(approval.created_at)}</span>
-                      <Link
-                        href={`/runs/${approval.run_id}`}
-                        className="text-sm text-indigo-600 hover:text-indigo-700"
-                      >
-                        View →
-                      </Link>
+                      <span className="text-sm text-gray-500">{timeAgo(a.created_at)}</span>
+                      {a.run_id && (
+                        <Link href={`/runs/${a.run_id}`} className="text-sm text-indigo-600 hover:text-indigo-700">
+                          View →
+                        </Link>
+                      )}
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* Empty State */}
-        {approvals.length === 0 && (
+        {actions.length === 0 && (
           <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-            <svg className="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-            </svg>
             <h3 className="text-lg font-semibold text-gray-900 mb-2">No approvals yet</h3>
-            <p className="text-gray-600 mb-4">Your agent will request approval when it needs your input</p>
+            <p className="text-gray-600 mb-4">Your agent will ask for approval when it needs your input</p>
             <Link
               href="/dashboard"
               className="inline-block px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg transition"
