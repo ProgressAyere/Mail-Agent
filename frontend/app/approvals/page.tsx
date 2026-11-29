@@ -69,24 +69,37 @@ export default function ApprovalsPage() {
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let mounted = true;
 
-    (async () => {
+    const init = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        router.push('/');
+      if (!session || !mounted) {
+        if (!session) router.push('/');
         return;
       }
+      
       await loadActions();
-      channel = supabase
-        .channel('actions-changes')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'actions' }, () => loadActions())
+
+      if (!mounted) return;
+
+      channel = supabase.channel('actions-changes');
+      
+      channel
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'actions' }, () => {
+          if (mounted) loadActions();
+        })
         .subscribe();
-    })();
+    };
+
+    init();
 
     return () => {
-      if (channel) supabase.removeChannel(channel);
+      mounted = false;
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
     };
-  }, [router, loadActions]);
+  }, [router]); // Remove loadActions from dependencies
 
   const handleApprove = async (a: Action) => {
     setProcessing(a.id);

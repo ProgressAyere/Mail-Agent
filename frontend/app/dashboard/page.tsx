@@ -91,39 +91,42 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
-    let isSubscribed = false;
+    let mounted = true;
 
     const initDashboard = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        router.push('/');
+      if (!session || !mounted) {
+        if (!session) router.push('/');
         return;
       }
+      
       setUserEmail(session.user.email || '');
       await loadData();
 
-      // Set up realtime subscription (only if not already subscribed)
-      if (!isSubscribed) {
-        channel = supabase.channel('dashboard-changes');
-        
-        channel
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_runs' }, () => loadData())
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'actions' }, () => loadData())
-          .subscribe();
-        
-        isSubscribed = true;
-      }
+      if (!mounted) return;
+
+      // Set up realtime subscription
+      channel = supabase.channel('dashboard-changes');
+      
+      channel
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_runs' }, () => {
+          if (mounted) loadData();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'actions' }, () => {
+          if (mounted) loadData();
+        })
+        .subscribe();
     };
 
     initDashboard();
 
     return () => {
+      mounted = false;
       if (channel) {
         supabase.removeChannel(channel);
-        isSubscribed = false;
       }
     };
-  }, [router, loadData]);
+  }, [router]); // Only depend on router, not loadData
 
   const handleSimulateEmail = async () => {
     setSimulating(true);

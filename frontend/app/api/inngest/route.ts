@@ -1,10 +1,16 @@
 import { serve } from 'inngest/next';
-import { inngest } from '../../../backend/lib/inngest';
-import { processEmail } from '../../../backend/inngest/agent';
+import { Inngest } from 'inngest';
 
-// This endpoint serves the Inngest agent functions
-// Inngest calls this to execute background jobs
+// Create a simple Inngest client
+const inngest = new Inngest({ id: 'email-agent' });
+
+// For now, we'll serve without functions
+// Once backend is properly set up, import the processEmail function
 export const { GET, POST, PUT } = serve({
   client: inngest,
-  functions: [processEmail],
+  functions: [],
 });
+
+// TODO: Import and add processEmail function when backend is ready
+// import { processEmail } from '../../../backend/inngest/agent';
+// functions: [processEmail]

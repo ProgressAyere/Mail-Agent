@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { processMockEmail } from '@/lib/mockAgent';
 
 // Sample emails for simulation
 const sampleEmails = {
@@ -118,22 +119,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: runErr.message }, { status: 500 });
     }
 
-    // Try to enqueue with Inngest (optional - will fail gracefully if not configured)
-    let queued = false;
-    try {
-      // Dynamic import to avoid errors if inngest isn't configured
-      const { inngest } = await import('../../../backend/lib/inngest');
-      await inngest.send({ 
-        name: 'email/received', 
-        data: { runId: run.id, threadId: thread.id, userId: user.id } 
-      });
-      queued = true;
-    } catch (e) {
-      console.warn('Inngest not available, run will stay queued:', e);
-      // This is okay - the run is created and can be processed later
-    }
+    // Process the email immediately with mock agent (no external services needed!)
+    // This runs in the background without blocking the response
+    processMockEmail(run.id, thread.id, user.id).catch(err => {
+      console.error('Mock agent processing error:', err);
+    });
 
-    return NextResponse.json({ thread, run, queued }, { status: 200 });
+    return NextResponse.json({ thread, run, queued: true }, { status: 200 });
 
   } catch (error) {
     console.error('Simulate API error:', error);

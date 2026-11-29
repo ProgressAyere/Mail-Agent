@@ -155,31 +155,40 @@ export default function RunDetailPage() {
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let mounted = true;
 
-    (async () => {
+    const init = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        router.push('/');
+      if (!session || !mounted) {
+        if (!session) router.push('/');
         return;
       }
 
       await loadRunData();
 
-      channel = supabase
-        .channel(`run-${id}`)
+      if (!mounted) return;
+
+      channel = supabase.channel(`run-${id}`);
+      
+      channel
         .on('postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'run_steps', filter: `run_id=eq.${id}` },
-          () => loadRunData())
+          () => { if (mounted) loadRunData(); })
         .on('postgres_changes',
           { event: 'UPDATE', schema: 'public', table: 'agent_runs', filter: `id=eq.${id}` },
-          () => loadRunData())
+          () => { if (mounted) loadRunData(); })
         .subscribe();
-    })();
+    };
+
+    init();
 
     return () => {
-      if (channel) supabase.removeChannel(channel);
+      mounted = false;
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
     };
-  }, [id, router, loadRunData]);
+  }, [id, router]); // Remove loadRunData from dependencies
 
   if (loading) {
     return (
