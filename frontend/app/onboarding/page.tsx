@@ -6,6 +6,116 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
+const TIMEZONES: { group: string; zones: [string, string][] }[] = [
+  {
+    group: 'Africa',
+    zones: [
+      ['Africa/Lagos', 'Lagos (UTC+1)'],
+      ['Africa/Cairo', 'Cairo (UTC+2)'],
+      ['Africa/Johannesburg', 'Johannesburg (UTC+2)'],
+      ['Africa/Nairobi', 'Nairobi (UTC+3)'],
+      ['Africa/Casablanca', 'Casablanca (UTC+0/+1)'],
+    ],
+  },
+  {
+    group: 'US & Canada',
+    zones: [
+      ['America/New_York', 'Eastern Time - New York (UTC-5/-4)'],
+      ['America/Chicago', 'Central Time - Chicago (UTC-6/-5)'],
+      ['America/Denver', 'Mountain Time - Denver (UTC-7/-6)'],
+      ['America/Los_Angeles', 'Pacific Time - Los Angeles (UTC-8/-7)'],
+      ['America/Anchorage', 'Alaska Time - Anchorage (UTC-9/-8)'],
+      ['Pacific/Honolulu', 'Hawaii Time - Honolulu (UTC-10)'],
+    ],
+  },
+  {
+    group: 'Europe',
+    zones: [
+      ['Europe/London', 'London (UTC+0/+1)'],
+      ['Europe/Dublin', 'Dublin (UTC+0/+1)'],
+      ['Europe/Lisbon', 'Lisbon (UTC+0/+1)'],
+      ['Europe/Paris', 'Paris (UTC+1/+2)'],
+      ['Europe/Berlin', 'Berlin (UTC+1/+2)'],
+      ['Europe/Rome', 'Rome (UTC+1/+2)'],
+      ['Europe/Madrid', 'Madrid (UTC+1/+2)'],
+      ['Europe/Amsterdam', 'Amsterdam (UTC+1/+2)'],
+      ['Europe/Brussels', 'Brussels (UTC+1/+2)'],
+      ['Europe/Vienna', 'Vienna (UTC+1/+2)'],
+      ['Europe/Zurich', 'Zurich (UTC+1/+2)'],
+      ['Europe/Stockholm', 'Stockholm (UTC+1/+2)'],
+      ['Europe/Oslo', 'Oslo (UTC+1/+2)'],
+      ['Europe/Copenhagen', 'Copenhagen (UTC+1/+2)'],
+      ['Europe/Helsinki', 'Helsinki (UTC+2/+3)'],
+      ['Europe/Athens', 'Athens (UTC+2/+3)'],
+      ['Europe/Istanbul', 'Istanbul (UTC+3)'],
+      ['Europe/Moscow', 'Moscow (UTC+3)'],
+    ],
+  },
+  {
+    group: 'Asia & Middle East',
+    zones: [
+      ['Asia/Jerusalem', 'Jerusalem (UTC+2/+3)'],
+      ['Asia/Beirut', 'Beirut (UTC+2/+3)'],
+      ['Asia/Baghdad', 'Baghdad (UTC+3)'],
+      ['Asia/Riyadh', 'Riyadh (UTC+3)'],
+      ['Asia/Dubai', 'Dubai (UTC+4)'],
+      ['Asia/Karachi', 'Karachi (UTC+5)'],
+      ['Asia/Kolkata', 'India - Kolkata (UTC+5:30)'],
+      ['Asia/Dhaka', 'Dhaka (UTC+6)'],
+      ['Asia/Bangkok', 'Bangkok (UTC+7)'],
+      ['Asia/Jakarta', 'Jakarta (UTC+7)'],
+      ['Asia/Shanghai', 'China - Shanghai (UTC+8)'],
+      ['Asia/Hong_Kong', 'Hong Kong (UTC+8)'],
+      ['Asia/Singapore', 'Singapore (UTC+8)'],
+      ['Asia/Manila', 'Manila (UTC+8)'],
+      ['Asia/Taipei', 'Taipei (UTC+8)'],
+      ['Asia/Tokyo', 'Tokyo (UTC+9)'],
+      ['Asia/Seoul', 'Seoul (UTC+9)'],
+    ],
+  },
+  {
+    group: 'Australia & Pacific',
+    zones: [
+      ['Australia/Perth', 'Perth (UTC+8)'],
+      ['Australia/Adelaide', 'Adelaide (UTC+9:30/+10:30)'],
+      ['Australia/Brisbane', 'Brisbane (UTC+10)'],
+      ['Australia/Sydney', 'Sydney (UTC+10/+11)'],
+      ['Australia/Melbourne', 'Melbourne (UTC+10/+11)'],
+      ['Pacific/Auckland', 'Auckland (UTC+12/+13)'],
+      ['Pacific/Fiji', 'Fiji (UTC+12/+13)'],
+    ],
+  },
+  {
+    group: 'South America & Mexico',
+    zones: [
+      ['America/Sao_Paulo', 'São Paulo (UTC-3/-2)'],
+      ['America/Buenos_Aires', 'Buenos Aires (UTC-3)'],
+      ['America/Santiago', 'Santiago (UTC-4/-3)'],
+      ['America/Bogota', 'Bogotá (UTC-5)'],
+      ['America/Lima', 'Lima (UTC-5)'],
+      ['America/Mexico_City', 'Mexico City (UTC-6/-5)'],
+    ],
+  },
+];
+
+const AUTONOMY_OPTIONS = [
+  {
+    value: 'review' as const,
+    label: 'Review Everything',
+    description: 'Agent drafts replies but waits for your approval before sending',
+  },
+  {
+    value: 'auto' as const,
+    label: 'Auto-pilot',
+    description: 'Agent sends simple replies automatically, asks for approval on important emails',
+  },
+  {
+    value: 'suggest' as const,
+    label: 'Suggestions Only',
+    description: 'Agent only suggests actions, never takes them without you',
+  },
+];
+
 export default function OnboardingPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -22,40 +132,39 @@ export default function OnboardingPage() {
     setLoading(true);
 
     try {
-      // Get the current Supabase session
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      
+
       if (sessionError || !session) {
         throw new Error('Not authenticated. Please sign in again.');
       }
 
-      const userId = session.user.id;
-
-      // Save preferences to Supabase
+      // Save to the "settings" table, which the agent reads.
+      // Review Everything and Suggestions Only both mean draft_only.
       const { error } = await supabase
-        .from('user_profiles')
+        .from('settings')
         .upsert({
-          id: userId,
-          working_hours_start: formData.workingHoursStart,
-          working_hours_end: formData.workingHoursEnd,
-          timezone: formData.timezone,
+          user_id: session.user.id,
+          working_hours: {
+            start: formData.workingHoursStart,
+            end: formData.workingHoursEnd,
+            days: [1, 2, 3, 4, 5],
+            timezone: formData.timezone,
+          },
           tone: formData.tone,
-          autonomy_level: formData.autonomyLevel,
-          onboarding_completed: true,
+          autonomy: formData.autonomyLevel === 'auto' ? 'auto_send' : 'draft_only',
           updated_at: new Date().toISOString(),
         });
 
       if (error) throw error;
 
-      // Update localStorage with Supabase user ID
-      localStorage.setItem('userId', userId);
-      localStorage.setItem('userEmail', session.user.email || '');
-
-      // Redirect to dashboard
       router.push('/dashboard');
     } catch (err: unknown) {
       console.error('Onboarding error:', err);
-      alert(err instanceof Error ? err.message : 'Failed to save preferences');
+      const message =
+        err instanceof Error
+          ? err.message
+          : (err as { message?: string })?.message || 'Failed to save preferences';
+      alert(message);
     } finally {
       setLoading(false);
     }
@@ -77,14 +186,10 @@ export default function OnboardingPage() {
           {/* Working Hours */}
           <div>
             <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Working Hours</h2>
-            <p className="text-sm text-gray-600 mb-4">
-              When should your agent be active?
-            </p>
+            <p className="text-sm text-gray-600 mb-4">When should your agent be active?</p>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Start Time
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Start Time</label>
                 <input
                   type="time"
                   value={formData.workingHoursStart}
@@ -94,9 +199,7 @@ export default function OnboardingPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  End Time
-                </label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">End Time</label>
                 <input
                   type="time"
                   value={formData.workingHoursEnd}
@@ -107,89 +210,20 @@ export default function OnboardingPage() {
               </div>
             </div>
             <div className="mt-4">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Timezone
-              </label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Timezone</label>
               <select
                 value={formData.timezone}
                 onChange={(e) => setFormData({ ...formData, timezone: e.target.value })}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
                 required
               >
-                <optgroup label="US & Canada">
-                  <option value="America/New_York">Eastern Time - New York (UTC-5/-4)</option>
-                  <option value="America/Chicago">Central Time - Chicago (UTC-6/-5)</option>
-                  <option value="America/Denver">Mountain Time - Denver (UTC-7/-6)</option>
-                  <option value="America/Los_Angeles">Pacific Time - Los Angeles (UTC-8/-7)</option>
-                  <option value="America/Anchorage">Alaska Time - Anchorage (UTC-9/-8)</option>
-                  <option value="Pacific/Honolulu">Hawaii Time - Honolulu (UTC-10)</option>
-                </optgroup>
-                <optgroup label="Europe">
-                  <option value="Europe/London">London (UTC+0/+1)</option>
-                  <option value="Europe/Paris">Paris (UTC+1/+2)</option>
-                  <option value="Europe/Berlin">Berlin (UTC+1/+2)</option>
-                  <option value="Europe/Rome">Rome (UTC+1/+2)</option>
-                  <option value="Europe/Madrid">Madrid (UTC+1/+2)</option>
-                  <option value="Europe/Amsterdam">Amsterdam (UTC+1/+2)</option>
-                  <option value="Europe/Brussels">Brussels (UTC+1/+2)</option>
-                  <option value="Europe/Vienna">Vienna (UTC+1/+2)</option>
-                  <option value="Europe/Stockholm">Stockholm (UTC+1/+2)</option>
-                  <option value="Europe/Oslo">Oslo (UTC+1/+2)</option>
-                  <option value="Europe/Copenhagen">Copenhagen (UTC+1/+2)</option>
-                  <option value="Europe/Helsinki">Helsinki (UTC+2/+3)</option>
-                  <option value="Europe/Athens">Athens (UTC+2/+3)</option>
-                  <option value="Europe/Istanbul">Istanbul (UTC+3)</option>
-                  <option value="Europe/Moscow">Moscow (UTC+3)</option>
-                  <option value="Europe/Zurich">Zurich (UTC+1/+2)</option>
-                  <option value="Europe/Dublin">Dublin (UTC+0/+1)</option>
-                  <option value="Europe/Lisbon">Lisbon (UTC+0/+1)</option>
-                </optgroup>
-                <optgroup label="Asia">
-                  <option value="Asia/Dubai">Dubai (UTC+4)</option>
-                  <option value="Asia/Kolkata">India - Kolkata (UTC+5:30)</option>
-                  <option value="Asia/Shanghai">China - Shanghai (UTC+8)</option>
-                  <option value="Asia/Hong_Kong">Hong Kong (UTC+8)</option>
-                  <option value="Asia/Tokyo">Tokyo (UTC+9)</option>
-                  <option value="Asia/Seoul">Seoul (UTC+9)</option>
-                  <option value="Asia/Singapore">Singapore (UTC+8)</option>
-                  <option value="Asia/Bangkok">Bangkok (UTC+7)</option>
-                  <option value="Asia/Jakarta">Jakarta (UTC+7)</option>
-                  <option value="Asia/Manila">Manila (UTC+8)</option>
-                  <option value="Asia/Taipei">Taipei (UTC+8)</option>
-                  <option value="Asia/Karachi">Karachi (UTC+5)</option>
-                  <option value="Asia/Dhaka">Dhaka (UTC+6)</option>
-                  <option value="Asia/Riyadh">Riyadh (UTC+3)</option>
-                  <option value="Asia/Tel_Aviv">Tel Aviv (UTC+2/+3)</option>
-                </optgroup>
-                <optgroup label="Australia & Pacific">
-                  <option value="Australia/Sydney">Sydney (UTC+10/+11)</option>
-                  <option value="Australia/Melbourne">Melbourne (UTC+10/+11)</option>
-                  <option value="Australia/Brisbane">Brisbane (UTC+10)</option>
-                  <option value="Australia/Perth">Perth (UTC+8)</option>
-                  <option value="Australia/Adelaide">Adelaide (UTC+9:30/+10:30)</option>
-                  <option value="Pacific/Auckland">Auckland (UTC+12/+13)</option>
-                  <option value="Pacific/Fiji">Fiji (UTC+12/+13)</option>
-                </optgroup>
-                <optgroup label="South America">
-                  <option value="America/Sao_Paulo">São Paulo (UTC-3/-2)</option>
-                  <option value="America/Buenos_Aires">Buenos Aires (UTC-3)</option>
-                  <option value="America/Santiago">Santiago (UTC-4/-3)</option>
-                  <option value="America/Bogota">Bogotá (UTC-5)</option>
-                  <option value="America/Lima">Lima (UTC-5)</option>
-                  <option value="America/Mexico_City">Mexico City (UTC-6/-5)</option>
-                </optgroup>
-                <optgroup label="Africa">
-                  <option value="Africa/Cairo">Cairo (UTC+2)</option>
-                  <option value="Africa/Johannesburg">Johannesburg (UTC+2)</option>
-                  <option value="Africa/Lagos">Lagos (UTC+1)</option>
-                  <option value="Africa/Nairobi">Nairobi (UTC+3)</option>
-                  <option value="Africa/Casablanca">Casablanca (UTC+0/+1)</option>
-                </optgroup>
-                <optgroup label="Middle East">
-                  <option value="Asia/Jerusalem">Jerusalem (UTC+2/+3)</option>
-                  <option value="Asia/Beirut">Beirut (UTC+2/+3)</option>
-                  <option value="Asia/Baghdad">Baghdad (UTC+3)</option>
-                </optgroup>
+                {TIMEZONES.map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.zones.map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </div>
           </div>
@@ -197,9 +231,7 @@ export default function OnboardingPage() {
           {/* Tone */}
           <div>
             <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Communication Tone</h2>
-            <p className="text-sm text-gray-600 mb-4">
-              How should your agent write emails?
-            </p>
+            <p className="text-sm text-gray-600 mb-4">How should your agent write emails?</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {(['professional', 'friendly', 'casual'] as const).map((tone) => (
                 <button
@@ -226,27 +258,9 @@ export default function OnboardingPage() {
           {/* Autonomy Level */}
           <div>
             <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Autonomy Level</h2>
-            <p className="text-sm text-gray-600 mb-4">
-              How much control do you want?
-            </p>
+            <p className="text-sm text-gray-600 mb-4">How much control do you want?</p>
             <div className="space-y-3">
-              {[
-                {
-                  value: 'review' as const,
-                  label: 'Review Everything',
-                  description: 'Agent drafts replies but waits for your approval before sending',
-                },
-                {
-                  value: 'auto' as const,
-                  label: 'Auto-pilot',
-                  description: 'Agent sends simple replies automatically, asks for approval on important emails',
-                },
-                {
-                  value: 'suggest' as const,
-                  label: 'Suggestions Only',
-                  description: 'Agent only suggests actions, never takes them without you',
-                },
-              ].map((option) => (
+              {AUTONOMY_OPTIONS.map((option) => (
                 <button
                   key={option.value}
                   type="button"
