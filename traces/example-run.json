@@ -1,0 +1,86 @@
+{
+  "run_id": "example-123",
+  "trigger": "simulated_email",
+  "email": {
+    "subject": "Quick question about the invoice",
+    "sender": "Tunde Bello <tunde@example.com>",
+    "body": "Hello,\n\nCould you confirm whether invoice #4821 has been paid? Our finance team is closing the month and needs an answer today.\n\nBest,\nTunde"
+  },
+  "steps": [
+    {
+      "idx": 0,
+      "type": "tool_call",
+      "tool": "fetch_thread",
+      "input": {
+        "thread_id": "thread-abc-123"
+      },
+      "output": {
+        "subject": "Quick question about the invoice",
+        "sender": "Tunde Bello <tunde@example.com>"
+      },
+      "timestamp": "2024-11-27T18:05:00Z"
+    },
+    {
+      "idx": 1,
+      "type": "tool_call",
+      "tool": "classify",
+      "input": {
+        "subject": "Quick question about the invoice"
+      },
+      "output": {
+        "category": "needs_reply",
+        "confidence": 0.85
+      },
+      "timestamp": "2024-11-27T18:05:01Z"
+    },
+    {
+      "idx": 2,
+      "type": "thought",
+      "tool": null,
+      "input": {},
+      "output": {
+        "text": "Email classified as needs_reply. Email contains a direct question about invoice payment status and explicitly requests an answer 'today'. The sender appears to be from a legitimate business email (not promotional or spam). High confidence this requires a response."
+      },
+      "timestamp": "2024-11-27T18:05:01Z"
+    },
+    {
+      "idx": 3,
+      "type": "thought",
+      "tool": null,
+      "input": {},
+      "output": {
+        "text": "Decided to reply: Email needs a response. The sender is asking a specific question about invoice payment that requires human knowledge to answer accurately. Will draft a professional acknowledgment that sets expectation for follow-up."
+      },
+      "timestamp": "2024-11-27T18:05:02Z"
+    },
+    {
+      "idx": 4,
+      "type": "action",
+      "tool": "draft_reply",
+      "input": {
+        "action_id": "action-xyz-789"
+      },
+      "output": {
+        "status": "pending_approval"
+      },
+      "timestamp": "2024-11-27T18:05:02Z"
+    }
+  ],
+  "result": {
+    "status": "awaiting_approval",
+    "summary": "Reply drafted, waiting for approval",
+    "draft": {
+      "type": "reply",
+      "to": "tunde@example.com",
+      "subject": "Re: Quick question about the invoice",
+      "body": "Hello Tunde,\n\nThank you for reaching out about the invoice. I'll look into this and get back to you with an update shortly.\n\nKind regards"
+    },
+    "autonomous_steps": 5,
+    "human_intervention_required": "approval"
+  },
+  "metadata": {
+    "user_tone": "professional",
+    "processing_time_ms": 2341,
+    "total_steps": 5
+  }
+}
