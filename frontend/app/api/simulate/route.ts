@@ -119,11 +119,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: runErr.message }, { status: 500 });
     }
 
-    // Process the email immediately with mock agent (no external services needed!)
-    // This runs in the background without blocking the response
-    processMockEmail(run.id, thread.id, user.id).catch(err => {
+    // Process the email immediately with mock agent
+    // We await this to ensure it completes before the serverless function terminates
+    try {
+      await processMockEmail(run.id, thread.id, user.id);
+    } catch (err) {
       console.error('Mock agent processing error:', err);
-    });
+      // Even if processing fails, we still return the run so user can see it
+    }
 
     return NextResponse.json({ thread, run, queued: true }, { status: 200 });
 

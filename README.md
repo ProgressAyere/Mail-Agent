@@ -2,6 +2,54 @@
 
 An intelligent agent that runs your email and your schedule. It reads what comes in, works out what needs an answer, and handles it instead of leaving you a longer to-do list.
 
+---
+
+## ⚠️ IMPORTANT: Google OAuth Verification Notice for Judges
+
+**When testing this application, you will see a Google OAuth warning screen stating "Google hasn't verified this app"**
+
+This is **EXPECTED and NORMAL** for hackathon/development applications. Here's what you need to know:
+
+### What You'll See:
+- A warning screen saying "Google hasn't verified this app"
+- Message: "The app is requesting access to sensitive info in your Google Account"
+- Developer email shown: `ayereprogress2@gmail.com`
+
+### Why This Happens:
+Google requires a formal verification process for apps requesting Gmail API access. This verification typically takes **weeks to months** and requires:
+- A published privacy policy
+- Security assessment
+- Domain verification
+- Compliance documentation
+
+**For hackathon projects, this verification process is not feasible within the event timeline.**
+
+### How to Proceed (For Testing):
+1. Click on "Advanced" at the bottom left
+2. Click "Go to [app name] (unsafe)" 
+3. Click "Continue" to grant permissions
+
+### Security Note:
+- The app only accesses YOUR test account data
+- All credentials are stored securely in Supabase
+- No data is shared with third parties
+- Code is open source and auditable
+- OAuth is handled through Supabase Auth (a trusted provider)
+
+**This warning does NOT indicate a security issue - it simply means Google hasn't completed their formal verification process for this development/hackathon application.**
+
+### Quick Test Instructions for Judges:
+1. Visit the deployed app URL
+2. Click "Sign in with Google"
+3. When you see the warning, click "Advanced" → "Go to [app] (unsafe)" → "Continue"
+4. Complete onboarding (set your preferences)
+5. Click "Simulate Email" on dashboard to see the agent in action
+6. View the agent's reasoning trace and approve/reject draft responses
+
+**Test Email Account:** You can use any Google account - the app creates simulated emails for demo purposes.
+
+---
+
 ## 🎯 Overview
 
 This AI-powered agent autonomously manages your inbox and calendar, acting as your personal assistant to handle routine communications and scheduling tasks.

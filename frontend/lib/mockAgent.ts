@@ -41,8 +41,6 @@ export async function processMockEmail(runId: string, threadId: string, userId: 
       { subject: thread.subject, sender: thread.sender }
     );
 
-    await sleep(500); // Simulate processing
-
     // 3. Classify email using simple rules
     const classification = classifyEmail(thread.subject, thread.body, thread.sender);
     
@@ -56,14 +54,10 @@ export async function processMockEmail(runId: string, threadId: string, userId: 
       .update({ category: classification.category })
       .eq('id', threadId);
 
-    await sleep(500);
-
     // Add thought step
     await logStep(supabase, runId, userId, 'thought', null, {},
       { text: `Email classified as ${classification.category}. ${classification.reasoning}` }
     );
-
-    await sleep(500);
 
     // 4. Decide action
     const decision = decideAction(classification.category, thread, settings);
@@ -71,8 +65,6 @@ export async function processMockEmail(runId: string, threadId: string, userId: 
     await logStep(supabase, runId, userId, 'thought', null, {},
       { text: `Decided to ${decision.action}: ${decision.reasoning}` }
     );
-
-    await sleep(500);
 
     // 5. Execute action
     let summary = '';
@@ -138,8 +130,6 @@ export async function processMockEmail(runId: string, threadId: string, userId: 
 
       summary = 'Meeting drafted, waiting for approval';
     }
-
-    await sleep(500);
 
     // 6. Finish
     await supabase
