@@ -62,7 +62,7 @@ const formatDuration = (start: string, end?: string | null) => {
 function JsonBox({ data }: { data: Json }) {
   if (!data || Object.keys(data).length === 0) return null;
   return (
-    <pre className="text-xs text-gray-900 bg-white rounded p-2 overflow-x-auto mt-1">
+    <pre className="text-xs text-gray-900 bg-white rounded p-2 overflow-x-auto mt-1 max-w-full break-words whitespace-pre-wrap">
       {JSON.stringify(data, null, 2)}
     </pre>
   );
@@ -72,9 +72,9 @@ function StepCard({ step }: { step: RunStep }) {
   if (step.type === 'thought') {
     const text = (step.output as { text?: string } | null)?.text;
     return (
-      <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4">
+      <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 sm:p-4">
         <div className="text-xs font-semibold text-indigo-700 uppercase mb-1">Thought</div>
-        <p className="text-sm text-gray-900">{text}</p>
+        <p className="text-sm text-gray-900 break-words">{text}</p>
       </div>
     );
   }
@@ -82,17 +82,17 @@ function StepCard({ step }: { step: RunStep }) {
   if (step.type === 'error') {
     const message = (step.output as { message?: string } | null)?.message;
     return (
-      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+      <div className="bg-red-50 border border-red-200 rounded-lg p-3 sm:p-4">
         <div className="text-xs font-semibold text-red-700 uppercase mb-1">Error</div>
-        <p className="text-sm text-gray-900">{message}</p>
+        <p className="text-sm text-gray-900 break-words">{message}</p>
       </div>
     );
   }
 
   if (step.type === 'action') {
     return (
-      <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-        <div className="text-xs font-semibold text-green-700 uppercase mb-1">
+      <div className="bg-green-50 border border-green-200 rounded-lg p-3 sm:p-4">
+        <div className="text-xs font-semibold text-green-700 uppercase mb-1 break-words">
           Action: {step.tool}
         </div>
         <JsonBox data={step.output} />
@@ -102,8 +102,8 @@ function StepCard({ step }: { step: RunStep }) {
 
   // tool_call and tool_result
   return (
-    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-      <div className="text-xs font-semibold text-blue-700 uppercase mb-1">
+    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 sm:p-4">
+      <div className="text-xs font-semibold text-blue-700 uppercase mb-1 break-words">
         Tool: {step.tool}
       </div>
       <div className="text-xs text-gray-600">Input</div>
